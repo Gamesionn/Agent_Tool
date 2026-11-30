@@ -1,0 +1,1214 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>工程结构图</title>
+<!-- 离线：把 cytoscape.min.js 下载到本目录，并将下面 src 改为 "./cytoscape.min.js" -->
+<script src="https://unpkg.com/cytoscape@3.30.2/dist/cytoscape.min.js"></script>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f9f9f9;
+    --surface: #ffffff;
+    --panel: #ffffff;
+    --text-primary: #272e33;
+    --text-secondary: #5a6570;
+    --text-muted: #8a97a5;
+    --accent: #4a90d9;
+    --accent-soft: rgba(74, 144, 217, 0.15);
+    --grid: #e5e5e5;
+    --border: #e0e0e0;
+    --glow: rgba(74, 144, 217, 0.25);
+    --file-ink: #4a7bb5;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    color: var(--text-primary); overflow: hidden;
+    background: var(--bg);
+  }
+  #app { display: flex; flex-direction: column; height: 100%; }
+
+  #toolbar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+    padding: 10px 14px; border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+  #toolbar h1 { font-size: 15px; font-weight: 600; letter-spacing: .5px; margin: 0 12px 0 0; }
+  #toolbar h1::before {
+    content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%;
+    background: var(--accent); margin-right: 8px;
+  }
+  #toolbar input[type="search"] {
+    flex: 1 1 180px; max-width: 320px; padding: 6px 12px;
+    border: 1px solid var(--border); border-radius: 8px;
+    background: #fff; color: var(--text-primary); font-size: 13px;
+  }
+  #toolbar input[type="search"]:focus {
+    outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+  .btn {
+    padding: 6px 12px; font-size: 12px; border: 1px solid var(--border);
+    border-radius: 8px; background: #fff; color: var(--text-secondary);
+    cursor: pointer; white-space: nowrap; transition: all .15s ease;
+  }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn.active {
+    color: #fff; background: var(--accent); border-color: var(--accent); font-weight: 600;
+  }
+  .btn.primary { color: var(--accent); border-color: var(--accent); }
+  .btn.primary:hover { color: #fff; background: var(--accent); }
+  #hint { font-size: 12px; color: var(--text-muted); margin: 0 4px 0 auto; }
+
+  #legend {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
+    padding: 5px 14px; border-bottom: 1px solid var(--border);
+    background: #f5f5f5;
+  }
+  .lg { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); }
+  .swatch { width: 11px; height: 11px; border-radius: 3px; border: 1px solid rgba(0,0,0,0.08); }
+
+  #main { flex: 1; display: flex; min-height: 0; }
+  #cy {
+    flex: 1 1 auto;
+    min-width: 0;
+    background-image: radial-gradient(circle, #e0e0e0 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+  #side {
+    flex: 0 0 auto; width: 380px;
+    background: #fff;
+    overflow-y: auto; padding: 16px;
+  }
+
+  #divider {
+    flex: 0 0 auto; width: 5px; cursor: col-resize;
+    background: var(--border);
+  }
+  #divider:hover, #divider.dragging { background: var(--accent); }
+  #side::-webkit-scrollbar { width: 8px; }
+  #side::-webkit-scrollbar-thumb { background: #d0d0d0; border-radius: 4px; }
+
+  #side .empty { color: var(--text-muted); font-size: 13px; line-height: 1.7; }
+  #side h2 { font-size: 16px; margin: 0 0 4px; }
+  .kind-chip {
+    display: inline-block; padding: 2px 9px; border-radius: 999px;
+    font-size: 11px; margin-bottom: 8px;
+  }
+  .row { font-size: 13px; margin: 8px 0; line-height: 1.6; }
+  .section { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border); }
+  .section h3 { font-size: 12px; color: var(--text-muted); margin: 0 0 6px; font-weight: 600; letter-spacing: .5px; }
+
+  /* 文件与函数列表（双击打开源码） */
+  .file {
+    padding: 8px 10px; margin: 8px 0; border: 1px solid var(--border);
+    border-radius: 10px; cursor: pointer; background: #f7f9fb;
+    transition: all .15s ease;
+  }
+  .file:hover, .fn:hover { background: #eaf2fb; border-color: var(--accent-soft); }
+  .file-path { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 12px; color: var(--file-ink); word-break: break-all; }
+  .file-sum { font-size: 12px; color: var(--text-primary); margin-top: 4px; }
+  .fn-list { margin-top: 6px; }
+  .fn { display: flex; align-items: baseline; gap: 8px; padding: 3px 8px; border-radius: 6px; cursor: pointer; font-size: 12px; }
+  .fn-name { font-weight: 600; color: var(--text-primary); font-family: ui-monospace, Consolas, monospace; }
+  .fn-lines { color: var(--text-muted); font-family: ui-monospace, Consolas, monospace; font-size: 11px; }
+  .fn-sum { color: var(--text-secondary); }
+  .fn-test { font-size: 10px; color: #1a9c62; border: 1px solid rgba(26,156,98,0.5); border-radius: 999px; padding: 0 6px; cursor: pointer; white-space: nowrap; }
+  .open-tag { font-size: 10px; color: var(--text-muted); margin-left: auto; }
+  .lg.clickable { cursor: pointer; }
+  .lg.off { opacity: 0.35; }
+  #stats-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 6px; }
+  #stats-table th, #stats-table td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--border); }
+  #stats-table th { color: var(--text-muted); font-weight: 600; }
+  #stats-table tbody tr { cursor: pointer; }
+  #stats-table tbody tr:hover { background: #f0f5fa; }
+  #stats-table tr.hub-row td { color: #e8962f; }
+  .sr-node { font-size: 13px; font-weight: 600; cursor: pointer; padding: 4px 0; }
+  .sr-node:hover { color: var(--accent); }
+  .sr-file { font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: var(--file-ink); margin: 4px 0 0 8px; word-break: break-all; cursor: pointer; }
+  .sr-fn { margin: 3px 0 3px 16px; padding: 3px 8px; font-size: 12px; border-left: 2px solid var(--accent); background: #eaf2fb; border-radius: 0 6px 6px 0; cursor: pointer; }
+  .sr-hl { font-size: 10px; color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; padding: 0 6px; margin-left: 6px; }
+
+  #edges-list { font-size: 12px; color: var(--text-secondary); margin: 0; padding-left: 16px; }
+  #edges-list li { margin: 3px 0; }
+  #edges-list li span.dir { color: var(--accent); }
+  #tour { max-width: min(100%, 240px); }
+  .reading-steps { padding-left: 22px; font-size: 13px; }
+  .reading-steps li { padding: 8px 0 12px 3px; border-bottom: 1px solid var(--border); }
+  .reading-steps li::marker { color: var(--file-ink); font-weight: 600; }
+  .relation { line-height: 1.6; overflow-wrap: anywhere; }
+  .relation p { margin: 5px 0; }
+  .relation small { color: var(--text-secondary); }
+  .relation a { color: var(--file-ink); }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="toolbar">
+    <h1 id="title">工程结构图</h1>
+    <input type="search" id="search" placeholder="搜索节点/文件/函数…（实时高亮，函数匹配自动展开）">
+    <button class="btn" data-layout="breadthfirst">层级</button>
+    <button class="btn" data-layout="tree">树状图</button>
+    <button class="btn primary" id="refresh">刷新视图</button>
+    <button class="btn" id="fit">适应视图</button>
+    <select class="btn" id="tour" aria-label="选择阅读路线" hidden><option value="">阅读路线</option></select>
+    <button class="btn" id="stats">统计</button>
+    <button class="btn" id="toggle-side">收起面板</button>
+    <span id="hint">双击节点/连线/文件/函数 → 打开源码</span>
+  </div>
+  <div id="legend"></div>
+  <div id="main">
+    <div id="cy"></div>
+    <div id="divider" title="拖动调整面板宽度"></div>
+    <div id="side"><div class="empty">单击节点查看详情（概括 / 文件 / 函数）。<br>双击节点或连线、以及右侧面板里的文件、函数，可直接打开源码对应位置。</div></div>
+  </div>
+</div>
+
+<script>
+// 直接打开模板可浏览示例。build_graph.py 会在生成时替换下方数据。
+const GRAPH_DATA = {
+  "meta": {
+    "project": "示例工程 · 电商后端",
+    "root": "G:/demo/project",
+    "tech_stack": [
+      "python",
+      "fastapi",
+      "postgresql",
+      "redis"
+    ],
+    "entry_points": [
+      "src/main.py"
+    ]
+  },
+  "nodes": [
+    {
+      "id": "auth",
+      "name": "用户认证",
+      "kind": "feature",
+      "summary": "处理登录、凭证校验与 token 签发。",
+      "entry": {
+        "path": "src/auth.py",
+        "lines": "12-30"
+      },
+      "files": [
+        {
+          "path": "src/auth.py",
+          "summary": "认证主流程：登录接口与 token 签发。",
+          "functions": [
+            {
+              "name": "login()",
+              "lines": "12-30",
+              "summary": "校验凭证并签发 token",
+              "tested": "tests/test_auth.py:15"
+            },
+            {
+              "name": "refresh()",
+              "lines": "32-48",
+              "summary": "刷新 token"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "user_repo",
+      "name": "用户仓储",
+      "kind": "object",
+      "summary": "用户数据的持久化访问。",
+      "entry": {
+        "path": "src/repo/user.py",
+        "lines": "44-60"
+      },
+      "files": [
+        {
+          "path": "src/repo/user.py",
+          "summary": "用户表增删改查。",
+          "functions": [
+            {
+              "name": "find_by_id()",
+              "lines": "44-60",
+              "summary": "按 id 查询用户"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "order",
+      "name": "订单服务",
+      "kind": "service",
+      "summary": "订单创建、状态流转与库存扣减。",
+      "entry": {
+        "path": "src/service/order.py",
+        "lines": "10-80"
+      },
+      "files": [
+        {
+          "path": "src/service/order.py",
+          "summary": "订单主流程。",
+          "functions": [
+            {
+              "name": "create_order()",
+              "lines": "10-46",
+              "summary": "创建订单并扣库存",
+              "tested": "tests/test_order.py:20"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "utils",
+      "name": "公共工具",
+      "kind": "module",
+      "summary": "通用校验与工具函数。",
+      "entry": {
+        "path": "src/utils/validators.py",
+        "lines": "8-20"
+      },
+      "files": [
+        {
+          "path": "src/utils/validators.py",
+          "summary": "凭证与字段校验。",
+          "functions": [
+            {
+              "name": "check_password()",
+              "lines": "8-20",
+              "summary": "密码强度校验"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pg",
+      "name": "PostgreSQL",
+      "kind": "external",
+      "summary": "关系型数据库。",
+      "entry": {
+        "path": "",
+        "lines": ""
+      },
+      "files": []
+    },
+    {
+      "id": "redis",
+      "name": "Redis",
+      "kind": "external",
+      "summary": "缓存与分布式锁。",
+      "entry": {
+        "path": "",
+        "lines": ""
+      },
+      "files": []
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "auth",
+      "target": "user_repo",
+      "kind": "call",
+      "label": "login() → find_by_id()",
+      "confidence": "confirmed",
+      "via": {
+        "from": {
+          "path": "src/auth.py",
+          "symbol": "login()",
+          "lines": "20"
+        },
+        "to": {
+          "path": "src/repo/user.py",
+          "symbol": "find_by_id()",
+          "lines": "44"
+        }
+      },
+      "evidence": "login() 将用户 ID 传给已导入的用户仓储方法。"
+    },
+    {
+      "id": "e2",
+      "source": "auth",
+      "target": "utils",
+      "kind": "call",
+      "label": "login() → check_password()",
+      "confidence": "confirmed",
+      "via": {
+        "from": {
+          "path": "src/auth.py",
+          "symbol": "login()",
+          "lines": "15"
+        },
+        "to": {
+          "path": "src/utils/validators.py",
+          "symbol": "check_password()",
+          "lines": "8"
+        }
+      }
+    },
+    {
+      "id": "e3",
+      "source": "user_repo",
+      "target": "pg",
+      "kind": "depend",
+      "label": "find_by_id() → PostgreSQL",
+      "confidence": "confirmed",
+      "via": {
+        "from": {
+          "path": "src/repo/user.py",
+          "symbol": "find_by_id()",
+          "lines": "48"
+        },
+        "to": {
+          "path": "",
+          "symbol": "PostgreSQL",
+          "lines": ""
+        }
+      },
+      "evidence": "仓储使用 PostgreSQL 连接按用户 ID 查询记录。"
+    },
+    {
+      "id": "e4",
+      "source": "order",
+      "target": "user_repo",
+      "kind": "call",
+      "label": "create_order() → find_by_id()",
+      "confidence": "confirmed",
+      "via": {
+        "from": {
+          "path": "src/service/order.py",
+          "symbol": "create_order()",
+          "lines": "20"
+        },
+        "to": {
+          "path": "src/repo/user.py",
+          "symbol": "find_by_id()",
+          "lines": "44"
+        }
+      }
+    },
+    {
+      "id": "e5",
+      "source": "order",
+      "target": "redis",
+      "kind": "data_flow",
+      "label": "create_order() → 缓存库存 ?",
+      "confidence": "inferred",
+      "via": {
+        "from": {
+          "path": "src/service/order.py",
+          "symbol": "create_order()",
+          "lines": "30"
+        },
+        "to": {
+          "path": "",
+          "symbol": "Redis",
+          "lines": ""
+        }
+      },
+      "evidence": "订单服务调用了缓存接口，当前环境使用哪个后端还要核对依赖注入配置。"
+    },
+    {
+      "id": "e6",
+      "source": "order",
+      "target": "pg",
+      "kind": "import",
+      "label": "create_order() → PostgreSQL",
+      "confidence": "confirmed",
+      "via": {
+        "from": {
+          "path": "src/service/order.py",
+          "symbol": "create_order()",
+          "lines": "12"
+        },
+        "to": {
+          "path": "",
+          "symbol": "PostgreSQL",
+          "lines": ""
+        }
+      }
+    }
+  ],
+  "tours": [
+    {
+      "title": "登录时如何查到用户？",
+      "steps": [
+        {
+          "edge": "e1",
+          "note": "从登录处理函数开始，跟随用户 ID 进入仓储方法。"
+        },
+        {
+          "edge": "e3",
+          "note": "阅读仓储发出查询的位置，确认用户数据来自哪里。"
+        }
+      ]
+    },
+    {
+      "title": "订单创建依赖哪些服务？",
+      "steps": [
+        {
+          "edge": "e4",
+          "note": "先看创建订单时怎样读取用户信息。"
+        },
+        {
+          "edge": "e5",
+          "note": "回到创建订单的函数，检查库存缓存的后端是如何选定的。"
+        }
+      ]
+    }
+  ]
+};
+
+/* ---------------- 分类配色（浅色粉彩，固定顺序） ---------------- */
+const KIND_COLOR = {
+  feature:  { dark: "#FFECBD", light: "#E8CE8C", label: "#272E33" },
+  object:   { dark: "#DCCCFF", light: "#BFAEEC", label: "#272E33" },
+  service:  { dark: "#C9F0CE", light: "#A9D8B0", label: "#272E33" },
+  module:   { dark: "#C2E5FF", light: "#A9C9E8", label: "#272E33" },
+  external: { dark: "#FFD9E0", light: "#EBB0BE", label: "#272E33" }
+};
+const KIND_SHAPE = { feature: "round-rectangle", object: "hexagon", service: "diamond", module: "rectangle", external: "round-tag" };
+const KIND_LABEL = { feature: "功能", object: "类/对象", service: "服务/子系统", module: "模块/库", external: "外部依赖" };
+
+const NODE_MAP = Object.create(null);  // id -> 原始 node 对象（含 files/functions/entry）
+const EDGE_MAP = Object.create(null);  // id -> 原始 edge 对象（含 via）
+(GRAPH_DATA.nodes || []).forEach(n => NODE_MAP[n.id] = n);
+(GRAPH_DATA.edges || []).forEach(e => EDGE_MAP[e.id || (e.source + "->" + e.target)] = e);
+
+const ACCENT = "#4a90d9";
+const SURFACE = "#ffffff";
+const REGION_ID = "__isolated_region__";
+
+/* ---------------- 构建元素与样式 ---------------- */
+// 按节点名估算宽高，让文字完整放进节点内（CJK 按 1em、ASCII 按 0.55em 估算）
+function measureLabel(label) {
+  const s = String(label || " ");
+  let units = 0;
+  for (const ch of s) units += /[⺀-鿿　-〿豈-﫿＀-￯]/.test(ch) ? 1 : 0.55;
+  const font = 12, padX = 20, lineH = 16, maxW = 150;
+  const textW = units * font;
+  const lines = Math.max(1, Math.ceil(textW / (maxW - padX)));
+  const w = Math.min(maxW, Math.max(56, Math.ceil(textW) + padX));
+  const h = Math.max(36, lines * lineH + 14);
+  return { w: w, h: h, tw: w - padX + 4 };
+}
+function buildElements() {
+  const nodes = (GRAPH_DATA.nodes || []).map(n => {
+    let searchText = (n.name || "");
+    (n.files || []).forEach(f => {
+      searchText += " " + f.path;
+      (f.functions || []).forEach(fn => searchText += " " + fn.name);
+    });
+    const size = measureLabel(n.name);
+    return { data: { id: n.id, label: n.name, kind: n.kind, search: searchText.toLowerCase(), w: size.w, h: size.h, tw: size.tw } };
+  });
+  const edges = (GRAPH_DATA.edges || []).map(e => ({
+    data: { id: e.id || (e.source + "->" + e.target), source: e.source, target: e.target, label: e.label || e.kind || "", confidence: e.confidence || "confirmed" }
+  }));
+  return { nodes, edges };
+}
+
+function buildStyle() {
+  const style = [
+    { selector: "node", style: {
+      "label": "data(label)", "text-valign": "center", "text-halign": "center",
+      "font-size": 12, "font-weight": 500, "font-family": "system-ui, 'Segoe UI', sans-serif",
+      "text-wrap": "wrap", "text-max-width": "data(tw)",
+      "width": "data(w)", "height": "data(h)",
+      "border-width": 1, "border-color": "#aab3bd"
+    }},
+    { selector: "edge", style: {
+      "width": 1.5, "line-color": "#8aa5bd", "target-arrow-color": "#8aa5bd",
+      "target-arrow-shape": "triangle", "curve-style": "bezier",
+      "arrow-scale": 1, "opacity": 0.9,
+      "line-style": "solid",
+      "label": "data(label)", "font-size": 10, "color": "#5a6570",
+      "text-rotation": "autorotate",
+      "text-opacity": 0,
+      "text-background-color": SURFACE, "text-background-opacity": 0,
+      "text-background-padding": 2
+    }},
+    { selector: 'edge[confidence = "inferred"]', style: {
+      "line-style": "dashed", "line-dash-pattern": [6, 6],
+      "line-color": "#b8c4d0", "target-arrow-color": "#b8c4d0",
+      "color": "#8a97a5", "opacity": 0.7
+    }},
+    { selector: "edge.hovered, edge.reading", style: {
+      "width": 3, "line-color": ACCENT, "opacity": 1,
+      "text-opacity": 1, "text-background-opacity": 0.92
+    }},
+    { selector: "edge.labeled", style: {
+      "text-opacity": 1, "text-background-opacity": 0.92
+    }},
+    { selector: "node:selected", style: {
+      "border-width": 3, "border-color": "#2f6fe4", "shadow-color": "#4a90d9", "shadow-blur": 10, "shadow-opacity": 0.4
+    }},
+    { selector: ".dimmed", style: { "opacity": 0.10 } },
+    { selector: "edge.dimmed", style: { "opacity": 0.04 } },
+    { selector: ".match", style: {
+      "border-width": 3, "border-style": "dashed", "border-dash-pattern": [12, 10],
+      "border-color": "#2f6fe4",
+      "underlay-color": "#4a90d9", "underlay-opacity": 0.2, "underlay-padding": 6,
+      "shadow-color": "#4a90d9", "shadow-blur": 12, "shadow-opacity": 0.5
+    }},
+    { selector: "node.hub", style: {
+      "border-width": 4, "border-color": "#e8962f", "shadow-color": "#e8962f", "shadow-blur": 12, "shadow-opacity": 0.6
+    }},
+    { selector: "#" + REGION_ID, style: {
+      "shape": "round-rectangle",
+      "background-opacity": 0,
+      "border-width": 2,
+      "border-style": "dashed",
+      "border-color": "#b8c4d0",
+      "label": "无关联模块",
+      "color": "#8a97a5",
+      "font-size": 12,
+      "text-valign": "top",
+      "text-halign": "left",
+      "text-margin-x": 10,
+      "text-margin-y": -10,
+      "z-index": -10,
+      "events": "no",
+      "selectable": false,
+      "grabbable": false
+    }}
+  ];
+  for (const kind in KIND_COLOR) {
+    const c = KIND_COLOR[kind];
+    style.push({
+      selector: 'node[kind = "' + kind + '"]',
+      style: {
+        "background-color": c.dark,
+        "border-color": c.light,
+        "color": c.label,
+        "shape": KIND_SHAPE[kind]
+      }
+    });
+  }
+  return style;
+}
+
+/* ---------------- 源码打开（vscode:// 协议） ---------------- */
+function absPath(rel) {
+  const root = (GRAPH_DATA.meta && GRAPH_DATA.meta.root) || "";
+  if (!root) return rel;
+  return root.replace(/[\\/]+$/, "") + "/" + String(rel || "").replace(/^[\\/]+/, "");
+}
+function lineNum(lines) {
+  const m = String(lines == null ? "" : lines).match(/\d+/);
+  return m ? m[0] : "";
+}
+function sourceUri(path, lines) {
+  const v = String(absPath(path)).replace(/\\/g, "/").split("/")
+    .map((part, i) => i === 0 && /^[A-Za-z]:$/.test(part) ? part : encodeURIComponent(part))
+    .join("/");
+  const ln = lineNum(lines);
+  return "vscode://file" + (v.startsWith("/") ? v : "/" + v) + (ln ? ":" + ln : "");
+}
+function openSource(path, lines) {
+  if (!path) return;
+  const a = document.createElement("a");
+  a.href = sourceUri(path, lines); a.style.display = "none";
+  document.body.appendChild(a); a.click(); a.remove();
+}
+function nodeEntry(n) {
+  if (n.entry && n.entry.path) return n.entry;
+  const f = (n.files || [])[0];
+  if (f && f.functions && f.functions[0]) return { path: f.path, lines: f.functions[0].lines };
+  if (f) return { path: f.path, lines: "" };
+  return null;
+}
+let currentEntry = null;
+function copyText(t) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(t).catch(function () {});
+  } else {
+    const ta = document.createElement("textarea");
+    ta.value = t; ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); } catch (e) {}
+    ta.remove();
+  }
+}
+function copyEntry() {
+  const e = currentEntry;
+  if (!e || !e.path) return;
+  const ln = lineNum(e.lines);
+  copyText(absPath(e.path) + (ln ? ":" + ln : ""));
+}
+
+/* ---------------- 初始化 ---------------- */
+let cy;
+let currentLayout = "breadthfirst";
+function init() {
+  const tours = GRAPH_DATA.tours || [];
+  const select = document.getElementById("tour");
+  tours.forEach((tour, i) => select.add(new Option(tour.title, String(i))));
+  select.hidden = tours.length === 0;
+  select.addEventListener("change", () => {
+    if (select.value === "") showEmpty(); else showTour(tours[Number(select.value)]);
+  });
+  if (typeof cytoscape !== "function") {
+    document.getElementById("cy").textContent =
+      "未加载 Cytoscape.js。请联网刷新，或将 HTML 的脚本地址改为本地 cytoscape.min.js。";
+    return;
+  }
+  cy = cytoscape({
+    container: document.getElementById("cy"),
+    elements: buildElements(),
+    style: buildStyle(),
+    layout: { name: "breadthfirst", directed: true, padding: 40, spacingFactor: 1.5, avoidOverlap: true, nodeDimensionsIncludeLabels: true, fit: true },
+    wheelSensitivity: 0.2, minZoom: 0.1, maxZoom: 3
+  });
+  bindEvents();
+  bindPersistence();
+  initResizer();
+  renderLegend();
+  const saved = restoreState();
+  if (saved && saved.positions) {
+    cy.layout({ name: "preset", positions: saved.positions, fit: false }).run();
+    if (saved.zoom) cy.zoom(saved.zoom);
+    if (saved.pan) cy.pan(saved.pan);
+    setActiveLayout(saved.layout || "breadthfirst");
+    arrangeIsolated();
+  } else {
+    setActiveLayout("breadthfirst");
+    arrangeIsolated();
+    cy.fit(undefined, 40);
+  }
+  if (GRAPH_DATA.meta && GRAPH_DATA.meta.project) {
+    document.getElementById("title").textContent = GRAPH_DATA.meta.project + " · 结构图";
+  }
+}
+
+function initResizer() {
+  const divider = document.getElementById("divider");
+  const side = document.getElementById("side");
+  const MIN = 260;
+  let dragging = false, startX = 0, startW = 0;
+
+  divider.addEventListener("mousedown", (e) => {
+    e.preventDefault();
+    dragging = true;
+    startX = e.clientX;
+    startW = side.getBoundingClientRect().width;
+    divider.classList.add("dragging");
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+  });
+  window.addEventListener("mousemove", (e) => {
+    if (!dragging) return;
+    const max = Math.floor(window.innerWidth * 0.8);
+    const w = Math.min(max, Math.max(MIN, startW + (startX - e.clientX)));
+    side.style.width = w + "px";
+    if (cy) cy.resize();
+  });
+  window.addEventListener("mouseup", () => {
+    if (!dragging) return;
+    dragging = false;
+    divider.classList.remove("dragging");
+    document.body.style.cursor = "";
+    document.body.style.userSelect = "";
+    if (cy) cy.resize();
+  });
+}
+
+function toggleSide() {
+  const side = document.getElementById("side");
+  const divider = document.getElementById("divider");
+  const btn = document.getElementById("toggle-side");
+  if (side.style.display === "none") {
+    side.style.display = "";
+    divider.style.display = "";
+    btn.textContent = "收起面板";
+  } else {
+    side.style.display = "none";
+    divider.style.display = "none";
+    btn.textContent = "展开面板";
+  }
+  if (cy) cy.resize();
+}
+
+const hiddenKinds = new Set();
+function renderLegend() {
+  const box = document.getElementById("legend");
+  box.innerHTML = "";
+  for (const kind in KIND_COLOR) {
+    const c = KIND_COLOR[kind];
+    const s = document.createElement("span"); s.className = "lg clickable";
+    s.title = "点击显示 / 隐藏该类型节点";
+    const sw = document.createElement("span"); sw.className = "swatch";
+    sw.style.background = c.dark;
+    sw.style.border = "1px solid " + c.light;
+    s.appendChild(sw); s.appendChild(document.createTextNode(KIND_LABEL[kind]));
+    s.addEventListener("click", () => {
+      if (hiddenKinds.has(kind)) hiddenKinds.delete(kind); else hiddenKinds.add(kind);
+      s.classList.toggle("off", hiddenKinds.has(kind));
+      applyKindFilter();
+    });
+    box.appendChild(s);
+  }
+  const ei = document.createElement("span"); ei.className = "lg";
+  const ew = document.createElement("span"); ew.className = "swatch";
+  ew.style.background = "#b8c4d0"; ew.style.border = "1px solid #8a97a5";
+  ei.appendChild(ew); ei.appendChild(document.createTextNode("虚线 = 推断关系"));
+  box.appendChild(ei);
+}
+function applyKindFilter() {
+  cy.nodes().forEach(n => {
+    n.style("display", hiddenKinds.has(n.data("kind")) ? "none" : "element");
+  });
+  cy.edges().forEach(e => {
+    const sHidden = hiddenKinds.has(e.source().data("kind"));
+    const tHidden = hiddenKinds.has(e.target().data("kind"));
+    e.style("display", (sHidden || tHidden) ? "none" : "element");
+  });
+}
+
+function applyLayout(name) {
+  cy.getElementById(REGION_ID).remove();
+  let layout;
+  if (name === "tree") {
+    layout = radialTreeLayout();
+  } else {
+    const layouts = {
+      breadthfirst: { name: "breadthfirst", directed: true, padding: 40, spacingFactor: 1.5, avoidOverlap: true, nodeDimensionsIncludeLabels: true, animate: true, animationDuration: 500, animationEasing: "ease-in-out", fit: true }
+    };
+    layout = cy.layout(layouts[name] || layouts.breadthfirst);
+  }
+  layout.on("layoutstop", () => { arrangeIsolated(); cy.fit(undefined, 40); saveState(); });
+  layout.run();
+}
+
+/* 径向树：按深度分层，每层绕一圈，根在中心/内环，向外逐层展开 */
+function radialTreeLayout() {
+  const nodes = cy.nodes().filter(n => n.id() !== REGION_ID);
+  if (nodes.length === 0) return cy.layout({ name: "preset", positions: {} });
+
+  // 根：无入边的节点；若都有入边（环），退化为第一个节点
+  const indeg = {};
+  nodes.forEach(n => { indeg[n.id()] = 0; });
+  cy.edges().forEach(e => { const t = e.target().id(); if (t in indeg) indeg[t]++; });
+  let roots = nodes.filter(n => indeg[n.id()] === 0);
+  if (roots.length === 0) roots = [nodes[0]];
+
+  // BFS 求深度与父节点（忽略回边，避免环导致死循环）
+  const depth = {}, parent = {}, visited = {};
+  const queue = [];
+  roots.forEach(r => { depth[r.id()] = 0; parent[r.id()] = null; visited[r.id()] = true; queue.push(r.id()); });
+  while (queue.length) {
+    const c = queue.shift();
+    cy.getElementById(c).outgoers("node").forEach(m => {
+      if (visited[m.id()]) return;
+      visited[m.id()] = true;
+      depth[m.id()] = depth[c] + 1;
+      parent[m.id()] = c;
+      queue.push(m.id());
+    });
+  }
+  // 未访问到的（孤立/未连通的环）补到根层
+  nodes.forEach(n => {
+    if (!visited[n.id()]) { depth[n.id()] = 0; parent[n.id()] = null; visited[n.id()] = true; roots.push(n); }
+  });
+
+  // 按深度分层
+  const levels = {};
+  nodes.forEach(n => { const d = depth[n.id()] || 0; (levels[d] = levels[d] || []).push(n.id()); });
+
+  // 角度：根均分整圆；其余每层按父节点角度排序后均分，使兄弟相邻
+  const angle = {};
+  const rootIds = levels[0] || [];
+  rootIds.forEach((id, i) => { angle[id] = (2 * Math.PI * i) / Math.max(1, rootIds.length); });
+  const depths = Object.keys(levels).map(Number).sort((a, b) => a - b);
+  for (const d of depths) {
+    if (d === 0) continue;
+    const ids = levels[d] || [];
+    ids.sort((a, b) => (angle[parent[a]] || 0) - (angle[parent[b]] || 0));
+    ids.forEach((id, i) => { angle[id] = (2 * Math.PI * i) / Math.max(1, ids.length); });
+  }
+
+  // 半径 = 深度 × 间距；单根放正中心，多根占内圈
+  const R = 200;
+  const rootRing = rootIds.length > 1;
+  const positions = {};
+  nodes.forEach(n => {
+    const d = depth[n.id()] || 0;
+    const a = angle[n.id()] || 0;
+    const r = (rootRing ? d + 1 : d) * R;
+    positions[n.id()] = { x: r * Math.cos(a), y: r * Math.sin(a) };
+  });
+
+  return cy.layout({ name: "preset", positions: positions, fit: true, padding: 60, animate: true, animationDuration: 500, animationEasing: "ease-in-out" });
+}
+function arrangeIsolated() {
+  const region = cy.getElementById(REGION_ID);
+  if (region.length) region.remove();
+
+  const isolated = cy.nodes().filter(n => n.degree() === 0);
+  if (isolated.length === 0) return;
+
+  const main = cy.nodes().filter(n => n.degree() > 0);
+  let originX = 0, originY = 0;
+  if (main.length) {
+    const bb = main.boundingBox();
+    originX = bb.x2 + 220;
+    originY = bb.y1;
+  }
+
+  const cols = 3, cellW = 190, cellH = 90, padX = 36, padY = 52;
+  isolated.forEach((n, i) => {
+    const col = i % cols, row = Math.floor(i / cols);
+    n.position({ x: originX + col * cellW, y: originY + row * cellH });
+  });
+  const rows = Math.ceil(isolated.length / cols);
+  const W = cols * cellW + padX;
+  const H = rows * cellH + padY;
+  const cx = originX + (cols - 1) * cellW / 2;
+  const cy2 = originY + (rows - 1) * cellH / 2;
+
+  cy.add({ group: "nodes", data: { id: REGION_ID }, position: { x: cx, y: cy2 } });
+  cy.getElementById(REGION_ID).style({ width: W, height: H });
+}
+
+function setActiveLayout(name) {
+  currentLayout = name;
+  document.querySelectorAll("[data-layout]").forEach(b => b.classList.toggle("active", b.dataset.layout === name));
+}
+
+/* ---------------- 布局持久化 ---------------- */
+const STORAGE_KEY = "codegraph:" + ((GRAPH_DATA.meta && GRAPH_DATA.meta.project) || "default");
+function saveState() {
+  if (!cy) return;
+  const positions = {};
+  cy.nodes().forEach(n => { if (n.id() !== REGION_ID) { const p = n.position(); positions[n.id()] = { x: p.x, y: p.y }; } });
+  const state = { layout: currentLayout, zoom: cy.zoom(), pan: cy.pan(), positions: positions };
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+}
+function restoreState() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "null"); } catch (e) { return null; }
+}
+let saveTimer = null;
+function scheduleSave() {
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveState, 200);
+}
+function bindPersistence() {
+  cy.on("drag", "node", scheduleSave);
+  cy.on("pan", scheduleSave);
+  cy.on("zoom", scheduleSave);
+}
+
+/* ---------------- 交互 ---------------- */
+function bindEvents() {
+  cy.on("tap", "node", (e) => { e.target.select(); showDetail(e.target); });
+  cy.on("tap", "edge", (e) => {
+    clearTour(); exitStats(); ensureSideVisible();
+    const edge = EDGE_MAP[e.target.id()];
+    document.getElementById("side").innerHTML = '<h2>关系详情</h2>' + relationHtml(edge);
+  });
+  cy.on("tap", (e) => { if (e.target === cy) { cy.elements().unselect(); showEmpty(); } });
+  cy.on("mouseover", "node", highlightNeighbors);
+  cy.on("mouseout", "node", clearHighlight);
+  cy.on("mouseover", "edge", (e) => { e.target.addClass("hovered"); });
+  cy.on("mouseout", "edge", (e) => { e.target.removeClass("hovered"); });
+
+  // 双击节点 / 连线 → 打开源码
+  cy.on("dbltap", "node", (e) => {
+    const info = NODE_MAP[e.target.id()] || {};
+    const entry = nodeEntry(info);
+    if (entry) openSource(entry.path, entry.lines);
+  });
+  cy.on("dbltap", "edge", (e) => {
+    const info = EDGE_MAP[e.target.id()] || {};
+    if (info.via && info.via.from && info.via.from.path) openSource(info.via.from.path, info.via.from.lines);
+    else { const src = NODE_MAP[e.target.source().id()]; const entry = src && nodeEntry(src); if (entry) openSource(entry.path, entry.lines); }
+  });
+
+  // 右侧面板里双击文件 / 函数行 → 打开源码
+  document.getElementById("side").addEventListener("dblclick", (ev) => {
+    const el = ev.target.closest("[data-path]");
+    if (!el) return;
+    openSource(el.dataset.path, el.dataset.lines || "");
+  });
+
+  document.querySelectorAll("[data-layout]").forEach(b =>
+    b.addEventListener("click", () => { applyLayout(b.dataset.layout); setActiveLayout(b.dataset.layout); }));
+  document.getElementById("refresh").addEventListener("click", () => applyLayout(currentLayout));
+  document.getElementById("fit").addEventListener("click", () => cy.fit(undefined, 30));
+  document.getElementById("toggle-side").addEventListener("click", toggleSide);
+  document.getElementById("stats").addEventListener("click", toggleStats);
+  document.getElementById("search").addEventListener("input", onSearch);
+}
+
+function highlightNeighbors(e) {
+  const node = e.target;
+  const hood = node.closedNeighborhood();
+  cy.elements().difference(hood).addClass("dimmed");
+  hood.removeClass("dimmed");
+  node.connectedEdges().addClass("labeled");
+}
+function clearHighlight() {
+  cy.elements().removeClass("dimmed");
+  cy.edges().removeClass("labeled");
+}
+
+function onSearch(e) {
+  clearTour();
+  const q = e.target.value.trim().toLowerCase();
+  stopFlow();
+  cy.elements().removeClass("match").removeClass("dimmed");
+  if (!q) { showEmpty(); return; }
+
+  const results = [];
+  cy.nodes().forEach(n => {
+    const nameHit = (n.data("label") || "").toLowerCase().includes(q);
+    const info = NODE_MAP[n.id()] || {};
+    const fileMatches = [];
+    (info.files || []).forEach(f => {
+      const pathHit = (f.path || "").toLowerCase().includes(q);
+      const fnMatches = (f.functions || []).filter(fn =>
+        (fn.name || "").toLowerCase().includes(q) || (fn.summary || "").toLowerCase().includes(q));
+      if (pathHit || fnMatches.length) fileMatches.push({ file: f, pathHit: pathHit, fnMatches: fnMatches });
+    });
+    if (nameHit || fileMatches.length) results.push({ node: n, nameHit: nameHit, fileMatches: fileMatches });
+  });
+
+  if (results.length === 0) {
+    document.getElementById("side").innerHTML = '<div class="empty">未找到匹配“' + esc(q) + '”的节点 / 文件 / 函数。</div>';
+    return;
+  }
+
+  const matchedNodes = cy.collection(results.map(r => r.node));
+  matchedNodes.addClass("match");
+  const hood = matchedNodes.closedNeighborhood();
+  cy.elements().difference(hood).addClass("dimmed");
+
+  flowMatches(matchedNodes);
+  showSearchResults(q, results);
+  cy.fit(matchedNodes, 60);
+}
+
+let flowId = 0;
+function stopFlow() {
+  flowId++;
+  cy.elements().removeStyle("border-dash-offset");
+}
+function flowMatches(nodes) {
+  stopFlow();
+  const id = ++flowId;
+  const period = 22;        // dash-pattern [12, 10] 的总周期
+  const duration = 700;     // 一轮流水耗时（ms）
+  const start = performance.now();
+  const tick = (now) => {
+    if (id !== flowId) return;
+    const elapsed = now - start;
+    const t = (elapsed % duration) / duration;
+    nodes.style("border-dash-offset", -t * period);
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+function ensureSideVisible() {
+  if (document.getElementById("side").style.display === "none") toggleSide();
+}
+
+function endpointHtml(label, point) {
+  if (!point || !point.path) {
+    return '<div><small>' + label + '</small> ' + esc(point && point.symbol) + '（无本地定位）</div>';
+  }
+  const location = point.path + (point.lines ? ":" + point.lines : "");
+  return '<div><small>' + label + '</small> <a href="' + esc(sourceUri(point.path, point.lines)) +
+    '">' + esc(location) + '</a></div>';
+}
+
+function relationHtml(edge) {
+  const via = edge.via || {};
+  const isCall = edge.kind === "call";
+  const status = edge.confidence === "inferred" ? "推断 · 待核实" : "已确认";
+  return '<div class="relation"><strong>' + esc(edge.label || edge.kind) + '</strong>' +
+    '<div><small>' + esc(NODE_MAP[edge.source].name) + ' → ' + esc(NODE_MAP[edge.target].name) +
+    ' · ' + status + '</small></div>' +
+    (edge.evidence ? '<p>' + esc(edge.evidence) + '</p>' : '') +
+    endpointHtml(isCall ? "调用处" : "起点", via.from) +
+    endpointHtml(isCall ? "定义处" : "终点", via.to) + '</div>';
+}
+
+function clearTour() {
+  document.getElementById("tour").value = "";
+  if (cy) cy.edges(".reading").removeClass("reading");
+}
+
+function showTour(tour) {
+  exitStats();
+  ensureSideVisible();
+  if (cy) {
+    document.getElementById("search").value = "";
+    stopFlow();
+    clearHighlight();
+    cy.elements().removeClass("match").unselect();
+    cy.edges(".reading").removeClass("reading");
+    const edges = cy.collection();
+    tour.steps.forEach(step => edges.merge(cy.getElementById(step.edge)));
+    edges.addClass("reading");
+    const visible = edges.filter(":visible");
+    if (visible.length) cy.fit(visible.union(visible.connectedNodes()), 48);
+  }
+  const steps = tour.steps.map(step => '<li><p>' + esc(step.note) + '</p>' +
+    relationHtml(EDGE_MAP[step.edge]) + '</li>').join("");
+  document.getElementById("side").innerHTML = '<h2>' + esc(tour.title) +
+    '</h2><ol class="reading-steps">' + steps + '</ol>';
+}
+
+function showSearchResults(q, results) {
+  ensureSideVisible();
+  let fnCount = 0;
+  results.forEach(r => r.fileMatches.forEach(fm => { fnCount += fm.fnMatches.length; }));
+  let html = '<h2>搜索结果</h2>' +
+    '<div class="row">匹配 ' + results.length + ' 个节点' + (fnCount ? '、' + fnCount + ' 个函数' : '') + '（“' + esc(q) + '”）</div>';
+  results.forEach(r => {
+    const d = r.node.data();
+    const c = KIND_COLOR[d.kind] || KIND_COLOR.feature;
+    const kindName = KIND_LABEL[d.kind] || d.kind;
+    html += '<div class="section">';
+    html += '<div class="sr-node" data-id="' + esc(r.node.id()) + '">' +
+      '<span class="kind-chip" style="background:' + c.dark + ';color:' + c.label + '">' + esc(kindName) + '</span> ' +
+      esc(d.label) + (r.nameHit ? '<span class="sr-hl">名称命中</span>' : '') + '</div>';
+    r.fileMatches.forEach(fm => {
+      html += '<div class="sr-file" data-path="' + esc(fm.file.path) + '" data-lines="">' + esc(fm.file.path) +
+        (fm.pathHit && !fm.fnMatches.length ? '<span class="sr-hl">路径命中</span>' : '') + '</div>';
+      fm.fnMatches.forEach(fn => {
+        html += '<div class="sr-fn" data-path="' + esc(fm.file.path) + '" data-lines="' + esc(fn.lines || "") + '">' +
+          '<span class="fn-name">' + esc(fn.name) + '</span> <span class="fn-lines">' + esc(fn.lines || "") + '</span>' +
+          (fn.summary ? ' <span class="fn-sum">' + esc(fn.summary) + '</span>' : '') + '</div>';
+      });
+    });
+    html += '</div>';
+  });
+  document.getElementById("side").innerHTML = html;
+  document.querySelectorAll(".sr-node[data-id]").forEach(el => {
+    el.addEventListener("click", () => {
+      const node = cy.getElementById(el.dataset.id);
+      if (!node.length) return;
+      node.select(); showDetail(node);
+      cy.animate({ center: { eles: node }, zoom: Math.max(cy.zoom(), 1.2) }, { duration: 300 });
+    });
+  });
+}
+
+function exitStats() {
+  if (cy) cy.nodes().removeClass("hub");
+  const b = document.getElementById("stats");
+  if (b) b.classList.remove("active");
+}
+function showStats() {
+  clearTour();
+  ensureSideVisible();
+  const stats = cy.nodes().filter(n => n.id() !== REGION_ID).map(n => {
+    const out = n.outgoers("edge").length;
+    const inc = n.incomers("edge").length;
+    return { id: n.id(), name: n.data("label"), kind: n.data("kind"), out: out, inc: inc };
+  }).sort((a, b) => (b.inc - a.inc) || (b.out - a.out));
+
+  cy.nodes().removeClass("hub");
+  const maxInc = stats.length ? stats[0].inc : 0;
+  const hubThreshold = Math.max(2, Math.ceil(maxInc * 0.5));
+  stats.forEach(s => { if (s.inc >= hubThreshold) cy.getElementById(s.id).addClass("hub"); });
+
+  document.getElementById("side").innerHTML =
+    '<h2>枢纽 / 统计</h2>' +
+    '<div class="row">按「入度」（被依赖次数）降序；<span style="color:#ffb020">★</span> = 枢纽（入度 ≥ ' + hubThreshold + '，改动风险高）。点击行定位到节点。</div>' +
+    '<table id="stats-table"><thead><tr><th>#</th><th>节点</th><th>类型</th><th>入度</th><th>出度</th></tr></thead><tbody>' +
+    stats.map((s, i) =>
+      '<tr data-id="' + esc(s.id) + '"' + (s.inc >= hubThreshold ? ' class="hub-row"' : '') + '>' +
+      '<td>' + (i + 1) + '</td>' +
+      '<td>' + (s.inc >= hubThreshold ? '★ ' : '') + esc(s.name) + '</td>' +
+      '<td>' + esc(KIND_LABEL[s.kind] || s.kind) + '</td>' +
+      '<td>' + s.inc + '</td><td>' + s.out + '</td></tr>'
+    ).join("") + '</tbody></table>';
+
+  document.querySelectorAll("#stats-table tr[data-id]").forEach(tr => {
+    tr.addEventListener("click", () => {
+      const node = cy.getElementById(tr.dataset.id);
+      if (!node.length) return;
+      node.select(); showDetail(node);
+      cy.animate({ center: { eles: node }, zoom: Math.max(cy.zoom(), 1.2) }, { duration: 300 });
+    });
+  });
+}
+function toggleStats() {
+  const b = document.getElementById("stats");
+  if (b.classList.contains("active")) showEmpty(); else { b.classList.add("active"); showStats(); }
+}
+
+function showEmpty() {
+  clearTour();
+  exitStats();
+  document.getElementById("side").innerHTML =
+    '<div class="empty">单击节点查看详情（概括 / 文件 / 函数）。<br>双击节点或连线、以及右侧面板里的文件、函数，可直接打开源码对应位置。</div>';
+}
+
+function testBadge(location) {
+  if (!location) return "";
+  const match = /^(.*):(\d+)$/.exec(location);
+  const path = match ? match[1] : location;
+  const lines = match ? match[2] : "";
+  return '<span class="fn-test" data-path="' + esc(path) + '" data-lines="' +
+    esc(lines) + '" title="双击打开关联测试">✓ 已测</span>';
+}
+
+function showDetail(node) {
+  clearTour();
+  exitStats();
+  const d = node.data();
+  const info = NODE_MAP[d.id] || {};
+  const c = KIND_COLOR[d.kind] || KIND_COLOR.feature;
+  const kindName = KIND_LABEL[d.kind] || d.kind;
+  currentEntry = nodeEntry(info);
+
+  // 文件 + 函数列表
+  let filesHtml = "";
+  const files = info.files || [];
+  if (files.length) {
+    filesHtml = '<div class="section"><h3>文件（' + files.length + '）</h3>' + files.map(f => {
+      const fns = (f.functions || []).map(fn =>
+        '<div class="fn" data-path="' + esc(f.path) + '" data-lines="' + esc(fn.lines || "") + '">' +
+          '<span class="fn-name">' + esc(fn.name) + '</span>' +
+          '<span class="fn-lines">' + esc(fn.lines || "") + '</span>' +
+          (fn.summary ? '<span class="fn-sum">' + esc(fn.summary) + '</span>' : '') +
+          testBadge(fn.tested) +
+          '<span class="open-tag">双击打开</span>' +
+        '</div>').join("");
+      return '<div class="file" data-path="' + esc(f.path) + '" data-lines="">' +
+        '<div class="file-path">' + esc(f.path) + '</div>' +
+        (f.summary ? '<div class="file-sum">' + esc(f.summary) + '</div>' : '') +
+        (fns ? '<div class="fn-list">' + fns + '</div>' : '') +
+      '</div>';
+    }).join("") + '</div>';
+  }
+
+  // 入/出边
+  const inEdges = node.connectedEdges().filter(e => e.target().id() === node.id());
+  const outEdges = node.connectedEdges().filter(e => e.source().id() === node.id());
+  let edgesHtml = "";
+  if (inEdges.length) edgesHtml += '<div class="section"><h3>入边</h3><ul id="edges-list">' +
+    inEdges.map(e => "<li>" + esc(e.data("label") || "") + " <span class='dir'>←</span> " + esc(cy.getElementById(e.source().id()).data("label")) + "</li>").join("") + "</ul></div>";
+  if (outEdges.length) edgesHtml += '<div class="section"><h3>出边</h3><ul id="edges-list">' +
+    outEdges.map(e => "<li>" + esc(e.data("label") || "") + " <span class='dir'>→</span> " + esc(cy.getElementById(e.target().id()).data("label")) + "</li>").join("") + "</ul></div>";
+
+  document.getElementById("side").innerHTML =
+    "<h2>" + esc(d.label) + "</h2>" +
+    '<span class="kind-chip" style="background:' + c.dark + ';color:' + c.label + '">' + esc(kindName) + "</span>" +
+    (currentEntry && currentEntry.path ? '<div class="row"><button class="btn" id="copy-path">复制路径</button></div>' : '') +
+    '<div class="row">' + esc(info.summary || d.label) + "</div>" +
+    filesHtml + edgesHtml;
+  const cp = document.getElementById("copy-path");
+  if (cp) cp.addEventListener("click", copyEntry);
+}
+
+function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[m])); }
+
+init();
+</script>
+</body>
+</html>
